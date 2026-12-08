@@ -3,7 +3,7 @@
 verify_rom.py - Linux side ROM contract gate.
 
 Identical contract to the core repo:
-  file = 16 + 16384 (PRG) + 8192 (CHR) = 24592 bytes, mapper 0, 8x8 2bpp CHR.
+  file = 16 + 32768 (PRG) + 8192 (CHR) = 40976 bytes, mapper 0, 8x8 2bpp CHR.
 Writes verification.json and exits non-zero on mismatch so the Gradle step
 never packages an invalid ROM.
 """
@@ -11,7 +11,7 @@ import hashlib
 import json
 import sys
 
-EXPECTED_SIZE = 24592
+EXPECTED_SIZE = 40976
 
 
 def verify(path):
