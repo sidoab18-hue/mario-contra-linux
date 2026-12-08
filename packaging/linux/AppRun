@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# AppImage entry point
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/usr/bin/mario-contra-run" "$@"

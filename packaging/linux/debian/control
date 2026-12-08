@@ -1,0 +1,15 @@
+Package: mario-contra
+Version: __VERSION__
+Section: games
+Priority: optional
+Architecture: amd64
+Depends: libsdl2-2.0-0 | libsdl1.2debian, libgtk-3-0 | libgtk2.0-0
+Maintainer: mario-contra project <noreply@example.invalid>
+Homepage: https://github.com/sidoab18-hue/mario-contra
+Description: mario-contra - NES platformer core with three weapons
+ A 16x16 Mario style character driven by an original 6502 engine (16 KiB PRG,
+ 8 KiB 2bpp CHR) with three data driven weapons: pump shotgun, AK-47 and
+ Metal Slug style dual SMGs, an ammo HUD and APU sound effects.
+ .
+ This package ships the ROM, a launcher and an embedded NES emulator so the
+ game runs offline without any additional setup.

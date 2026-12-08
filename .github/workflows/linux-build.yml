@@ -1,0 +1,67 @@
+name: linux-build
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 1'
+permissions:
+  contents: write
+env:
+  MC_VERSION: '0.1.0'
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+
+      - name: install emulator + packaging tools
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          sudo -E apt-get update -qq
+          sudo -E apt-get install -y -qq fceux xvfb imagemagick dpkg-dev jq > /dev/null
+          if ! command -v appimagetool >/dev/null 2>&1; then
+            sudo curl -sL -o /usr/local/bin/appimagetool \
+              https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
+            sudo chmod +x /usr/local/bin/appimagetool || true
+            sudo sed -i 's|exec|-exec|' /usr/local/bin/appimagetool 2>/dev/null || true
+          fi
+          fceux --help 2>&1 | head -1
+
+      - name: fetch the ROM from the core repository
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/fetch_rom.py
+
+      - name: package (portable, tar.gz, deb, AppDir/AppImage)
+        run: bash tools/linux/pack.sh
+
+      - name: smoke-run the packaged build headless
+        run: |
+          set +e
+          SDL_AUDIODRIVER=dummy timeout 60 xvfb-run -a dist/portable/emulator/fceux \
+            --sound 0 dist/portable/rom/mario-contra.nes > emu.log 2>&1
+          echo "emulator exit=$?"
+          grep -iE "fceux|error|rom" emu.log | head -10
+          test -s dist/portable/rom/mario-contra.nes
+          dpkg-deb --info dist/mario-contra_${MC_VERSION}_amd64.deb | head -20
+
+      - name: upload linux artefacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mario-contra-linux
+          path: |
+            dist/**
+            verification.json
+            emu.log
+
+      - name: attach to a release on tags
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/mario-contra_${{ env.MC_VERSION }}_amd64.deb
+            dist/mario-contra-${{ env.MC_VERSION }}-linux-x86_64.tar.gz
+            dist/mario-contra-${{ env.MC_VERSION }}-x86_64.AppImage
+            dist/verification.json

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=mario-contra
+GenericName=NES platformer
+Comment=Super Mario style NES core with a three-weapon loadout
+Exec=mario-contra-run %f
+Icon=mario-contra
+Terminal=false
+Categories=Game;ArcadeGame;Emulator;
+Keywords=nes;platformer;retro;
