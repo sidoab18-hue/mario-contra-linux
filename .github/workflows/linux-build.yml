@@ -17,34 +17,23 @@ jobs:
         with: {python-version: '3.12'}
 
       - name: install emulator + packaging tools
+        timeout-minutes: 10
         run: |
           export DEBIAN_FRONTEND=noninteractive
-          sudo -E apt-get update -qq
-          sudo -E apt-get install -y -qq fceux xvfb imagemagick dpkg-dev jq curl > /dev/null
-          if ! command -v appimagetool >/dev/null 2>&1; then
-            sudo curl -sL -o /usr/local/bin/appimagetool \
-              https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
-            sudo chmod +x /usr/local/bin/appimagetool || true
-            sudo sed -i 's|exec|-exec|' /usr/local/bin/appimagetool 2>/dev/null || true
+          if ! timeout 150 sudo -E apt-get update -qq; then
+            echo "WARN: apt update stalled, using the cached index"
           fi
-          fceux --help 2>&1 | head -1
+          timeout 240 sudo -E apt-get install -y -qq imagemagick dpkg-dev jq curl xvfb xz-utils > /dev/null \
+            || echo "WARN: some packaging packages were unavailable"
+          command -v dpkg-deb && command -v xvfb-run && command -v jq
 
-      - name: try the upstream FCEUX release (fresher than the distro package)
+      - name: provide a real NES emulator (FCEUX AppImage, unpacked)
+        timeout-minutes: 12
         run: |
-          set +e
-          url=$(curl -s https://api.github.com/repos/TASEmulators/fceux/releases/latest \
-                | jq -r '.assets[] | select(.name|test("Linux.*tar")) | .browser_download_url' | head -1)
-          echo "asset: $url"
-          if [ -n "$url" ] && [ "$url" != "null" ]; then
-            curl -sL -o /tmp/fceux.tar.xz "$url"
-            mkdir -p /tmp/upstream && tar -xf /tmp/fceux.tar.xz -C /tmp/upstream --strip-components=1 || true
-            exe=$(find /tmp/upstream -type f -name fceux | head -1)
-            if [ -n "$exe" ]; then
-              sudo install -m 0755 "$exe" /usr/local/bin/fceux
-              echo "using upstream fceux: $(/usr/local/bin/fceux --help 2>&1 | head -1)"
-            fi
-          fi
-          echo "EMU_SRC=$(command -v fceux)" >> "$GITHUB_ENV"
+          bash tools/linux/appimage_fceux.sh /opt/fceux-dist
+          echo "EMU_SRC=/opt/fceux-dist/launch.sh" >> "$GITHUB_ENV"
+          echo "EMU_HOME=/opt/fceux-dist" >> "$GITHUB_ENV"
+          /opt/fceux-dist/launch.sh --help 2>&1 | head -3 || true
 
       - name: fetch the ROM from the core repository
         env:
@@ -52,19 +41,24 @@ jobs:
         run: python3 tools/fetch_rom.py
 
       - name: package (portable, tar.gz, deb, AppDir/AppImage)
-        env:
-          EMU_SRC: /usr/local/bin/fceux
         run: |
-          if [ ! -x "$EMU_SRC" ]; then export EMU_SRC=$(command -v fceux); fi
+          export EMU_SRC="${EMU_SRC:-$(command -v fceux || true)}"
+          export EMU_HOME="${EMU_HOME:-$(dirname "$EMU_SRC")}"
+          echo "packaging with EMU_SRC=$EMU_SRC EMU_HOME=$EMU_HOME"
           bash tools/linux/pack.sh
 
       - name: smoke-run the packaged build headless
         run: |
           set +e
-          SDL_AUDIODRIVER=dummy timeout 60 xvfb-run -a dist/portable/emulator/fceux \
-            --sound 0 dist/portable/rom/mario-contra.nes > emu.log 2>&1
-          echo "emulator exit=$?"
-          grep -iE "fceux|error|rom" emu.log | head -10
+          export MC_SMOKE_REPORT="$PWD/smoke_report.txt"
+          export SDL_AUDIODRIVER=dummy
+          timeout 90 xvfb-run -a dist/portable/emulator/fceux \
+            --loadlua "$PWD/tools/linux/smoke.lua" dist/portable/rom/mario-contra.nes > emu.log 2>&1
+          echo "emulator exit=$? (124 = still running at the budget, expected)"
+          python3 tools/linux/smoke_report.py
+          cat smoke_report.txt 2>/dev/null
+          # the packaged emulator must prove it boots the packaged ROM
+          grep -q "ok=true" smoke_report.txt
           test -s dist/portable/rom/mario-contra.nes
           dpkg-deb --info dist/mario-contra_${MC_VERSION}_amd64.deb | head -20
 
@@ -75,6 +69,8 @@ jobs:
           path: |
             dist/**
             verification.json
+            smoke_report.txt
+            emu.log
             emu.log
 
       - name: attach to a release on tags

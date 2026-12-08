@@ -6,4 +6,4 @@ ROM="$HERE/rom/mario-contra.nes"
 EMU="$HERE/emulator/fceux"
 [ -x "$EMU" ] || { echo "mario-contra: emulator missing in $HERE/emulator"; exit 1; }
 [ -f "$ROM" ] || { echo "mario-contra: rom missing at $ROM"; exit 1; }
-exec "$EMU" "$ROM" "$@"
+exec "$EMU" "$ROM" "$@"  # emulator/fceux may be the unpacked-AppImage launcher

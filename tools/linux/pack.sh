@@ -12,7 +12,9 @@
 set -euo pipefail
 VER="${MC_VERSION:-0.1.0}"
 ROM="${ROM:-rom/mario-contra.nes}"
-EMU_SRC="${EMU_SRC:-/usr/bin/fceux}"
+EMU_SRC="${EMU_SRC:-/opt/fceux-dist/launch.sh}"
+# the emulator may be a wrapper script (unpacked AppImage): it needs its own tree
+EMU_HOME="${EMU_HOME:-$(dirname "$EMU_SRC")}"
 DIST=dist
 PKG=mario-contra
 
@@ -25,17 +27,29 @@ cp "$ROM" "$DIST/portable/rom/mario-contra.nes"
 cp packaging/linux/run.sh "$DIST/portable/run.sh"
 chmod +x "$DIST/portable/run.sh"
 cp README.md "$DIST/portable/docs/README.md"
-if [ -x "$EMU_SRC" ]; then
-  cp "$EMU_SRC" "$DIST/portable/emulator/fceux"
-else
+if [ ! -x "$EMU_SRC" ]; then
   echo "FATAL: emulator $EMU_SRC not found - the package would be unplayable" >&2
   exit 1
 fi
-# share the emulator's runtime libraries (AppImage/deb both need them)
-for lib in $(ldd "$EMU_SRC" | awk '/=>/ {print $3}' | grep -v '/lib/x86_64-linux-gnu/' || true); do
-  mkdir -p "$DIST/portable/emulator/lib"
-  cp "$lib" "$DIST/portable/emulator/lib/" 2>/dev/null || true
-done
+# ship the whole emulator tree (binary + its private libraries) so the bundle
+# runs on a machine without FCEUX installed; the launcher in the tree finds
+# the real binary through emulator/launch.sh
+mkdir -p "$DIST/portable/emulator"
+if [ -d "$EMU_HOME/usr" ] || [ -x "$EMU_HOME/AppRun" ]; then
+  cp -a "$EMU_HOME/." "$DIST/portable/emulator/"
+  # a stable entry point: launch.sh is produced by appimage_fceux.sh
+  if [ -f "$DIST/portable/emulator/launch.sh" ]; then
+    cp "$DIST/portable/emulator/launch.sh" "$DIST/portable/emulator/fceux"
+    chmod +x "$DIST/portable/emulator/fceux"
+  fi
+else
+  cp "$EMU_SRC" "$DIST/portable/emulator/fceux"
+  for lib in $(ldd "$EMU_SRC" | awk '/=>/ {print $3}' | grep -v '/lib/x86_64-linux-gnu/' || true); do
+    mkdir -p "$DIST/portable/emulator/lib"
+    cp "$lib" "$DIST/portable/emulator/lib/" 2>/dev/null || true
+  done
+fi
+du -sh "$DIST/portable/emulator"
 
 # ---------- tarball ----------
 tar -C "$DIST/portable" -czf "$DIST/${PKG}-${VER}-linux-x86_64.tar.gz" .
