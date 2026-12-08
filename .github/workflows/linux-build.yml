@@ -17,23 +17,19 @@ jobs:
         with: {python-version: '3.12'}
 
       - name: install emulator + packaging tools
-        timeout-minutes: 10
-        run: |
-          export DEBIAN_FRONTEND=noninteractive
-          if ! timeout 150 sudo -E apt-get update -qq; then
-            echo "WARN: apt update stalled, using the cached index"
-          fi
-          timeout 240 sudo -E apt-get install -y -qq imagemagick dpkg-dev jq curl xvfb xz-utils > /dev/null \
-            || echo "WARN: some packaging packages were unavailable"
-          command -v dpkg-deb && command -v xvfb-run && command -v jq
-
-      - name: provide a real NES emulator (FCEUX AppImage, unpacked)
         timeout-minutes: 12
         run: |
-          bash tools/linux/appimage_fceux.sh /opt/fceux-dist
-          echo "EMU_SRC=/opt/fceux-dist/launch.sh" >> "$GITHUB_ENV"
-          echo "EMU_HOME=/opt/fceux-dist" >> "$GITHUB_ENV"
-          /opt/fceux-dist/launch.sh --help 2>&1 | head -3 || true
+          export DEBIAN_FRONTEND=noninteractive
+          sudo systemctl stop unattended-upgrades 2>/dev/null || true
+          sudo -E apt-get update -qq -o DPkg::Lock::Timeout=420 || true
+          for attempt in 1 2 3; do
+            sudo -E apt-get install -y -qq -o DPkg::Lock::Timeout=420 \
+                 fceux xvfb imagemagick dpkg-dev jq curl > /dev/null 2>&1 && break
+            echo "apt attempt $attempt failed, retrying"; sleep 15
+          done
+          for t in fceux xvfb-run dpkg-deb jq; do
+            command -v $t || { echo "::error::$t is missing"; exit 1; }
+          done
 
       - name: fetch the ROM from the core repository
         env:
