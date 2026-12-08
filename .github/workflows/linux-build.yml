@@ -20,7 +20,7 @@ jobs:
         run: |
           export DEBIAN_FRONTEND=noninteractive
           sudo -E apt-get update -qq
-          sudo -E apt-get install -y -qq fceux xvfb imagemagick dpkg-dev jq > /dev/null
+          sudo -E apt-get install -y -qq fceux xvfb imagemagick dpkg-dev jq curl > /dev/null
           if ! command -v appimagetool >/dev/null 2>&1; then
             sudo curl -sL -o /usr/local/bin/appimagetool \
               https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
@@ -29,13 +29,34 @@ jobs:
           fi
           fceux --help 2>&1 | head -1
 
+      - name: try the upstream FCEUX release (fresher than the distro package)
+        run: |
+          set +e
+          url=$(curl -s https://api.github.com/repos/TASEmulators/fceux/releases/latest \
+                | jq -r '.assets[] | select(.name|test("Linux.*tar")) | .browser_download_url' | head -1)
+          echo "asset: $url"
+          if [ -n "$url" ] && [ "$url" != "null" ]; then
+            curl -sL -o /tmp/fceux.tar.xz "$url"
+            mkdir -p /tmp/upstream && tar -xf /tmp/fceux.tar.xz -C /tmp/upstream --strip-components=1 || true
+            exe=$(find /tmp/upstream -type f -name fceux | head -1)
+            if [ -n "$exe" ]; then
+              sudo install -m 0755 "$exe" /usr/local/bin/fceux
+              echo "using upstream fceux: $(/usr/local/bin/fceux --help 2>&1 | head -1)"
+            fi
+          fi
+          echo "EMU_SRC=$(command -v fceux)" >> "$GITHUB_ENV"
+
       - name: fetch the ROM from the core repository
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 tools/fetch_rom.py
 
       - name: package (portable, tar.gz, deb, AppDir/AppImage)
-        run: bash tools/linux/pack.sh
+        env:
+          EMU_SRC: /usr/local/bin/fceux
+        run: |
+          if [ ! -x "$EMU_SRC" ]; then export EMU_SRC=$(command -v fceux); fi
+          bash tools/linux/pack.sh
 
       - name: smoke-run the packaged build headless
         run: |
