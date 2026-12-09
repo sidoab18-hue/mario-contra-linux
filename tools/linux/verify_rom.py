@@ -26,13 +26,13 @@ def verify(path):
         rep['prg_banks'] = data[4]
         rep['chr_banks'] = data[5]
         rep['mapper'] = (data[6] >> 4) | (data[7] & 0xF0)
-        if data[4] * 16384 != 16384:
-            errs.append('PRG is not 16384 bytes')
+        if data[4] * 16384 != 32768:
+            errs.append('PRG is not 32768 bytes (NROM-256)')
         if data[5] * 8192 != 8192:
             errs.append('CHR is not 8192 bytes')
         if rep['mapper'] != 0:
             errs.append('mapper is not NROM (0)')
-        prg = data[16:16 + 16384]
+        prg = data[16:16 + 32768]
         rep['vectors'] = {'nmi': prg[-6] | (prg[-5] << 8),
                           'reset': prg[-4] | (prg[-3] << 8),
                           'irq': prg[-2] | (prg[-1] << 8)}
